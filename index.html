@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Notepad</title>
+    <!-- CSS is included directly in the HTML file -->
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, 'Open Sans', 'Helvetica Neue', sans-serif;
+            background-color: #f4f7f9;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            color: #333;
+        }
+
+        .container {
+            text-align: center;
+            background: white;
+            padding: 40px;
+            border-radius: 10px;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+        }
+
+        h1 {
+            color: #2c3e50;
+            margin-bottom: 20px;
+        }
+
+        #note-input {
+            width: 500px;
+            height: 300px;
+            padding: 15px;
+            font-size: 16px;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            resize: none;
+            transition: border-color 0.3s;
+        }
+        
+        #note-input:focus {
+            outline: none;
+            border-color: #3498db;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container">
+        <h1>My Real-time Notepad</h1>
+        <p>Type here and see the text update on any other device.</p>
+        <textarea id="note-input" placeholder="Start typing..."></textarea>
+    </div>
+
+    <!-- Supabase JavaScript library from CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+    <!-- JavaScript is included directly in the HTML file -->
+    <script>
+        // 1. ADD YOUR SUPABASE CREDENTIALS HERE
+        const SUPABASE_URL = 'https://cseeihndojxrphbwjxjy.supabase.co';
+        const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNzZWVpaG5kb2p4cnBoYndqeGp5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NTQ5ODkyMTcsImV4cCI6MjA3MDU2NTIxN30.P0Va_T1gqn6U_GTvIX31qap3l2fWyh46g08bXZDDKgQ';
+
+        // 2. Initialize the Supabase client
+        const { createClient } = supabase;
+        const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+        // 3. Get the textarea element from the page
+        const noteInput = document.getElementById('note-input');
+
+        // Function to fetch the initial note content from the database
+        const getNote = async () => {
+            const { data, error } = await db
+                .from('notes')      // from the 'notes' table
+                .select('content')  // get the 'content' column
+                .eq('id', 1)        // where the 'id' is 1
+                .single();          // and get only one row
+
+            if (error) {
+                console.error('Error fetching note:', error);
+            } else if (data) {
+                noteInput.value = data.content;
+            }
+        };
+
+        // Function to update the note content in the database
+        const updateNote = async () => {
+            const content = noteInput.value;
+            await db
+                .from('notes')          // in the 'notes' table
+                .update({ content })    // update the 'content' column with the new text
+                .eq('id', 1);           // where the 'id' is 1
+        };
+
+        // Listen for any typing in the textarea and call updateNote
+        noteInput.addEventListener('input', updateNote);
+
+        // Subscribe to real-time updates from the database
+        const channel = db.channel('any')
+            .on(
+                'postgres_changes', 
+                { event: 'UPDATE', schema: 'public', table: 'notes', filter: 'id=eq.1' }, 
+                (payload) => {
+                    // When an update happens in the 'notes' table for id=1,
+                    // set the textarea's value to the new content.
+                    noteInput.value = payload.new.content;
+                }
+            )
+            .subscribe();
+
+        // Fetch the initial note content when the page loads
+        getNote();
+    </script>
+
+</body>
+</html>
